@@ -3,6 +3,7 @@
 Usage: python -m smartcut.prepare --catalog CATALOG.csv --queries QUERIES.csv
        --output ../data/processed
 """
+
 from __future__ import annotations
 
 import argparse
@@ -64,8 +65,13 @@ def query_metadata(row):
     if not query_text or not language:
         raise ValueError("Missing query text or language")
     identifier = hashlib.sha256((language + "\0" + query_text).encode()).hexdigest()[:20]
-    return {"id": identifier, "text": query_text, "language": language,
-            "searches": int(float(row.get("SEARCHES") or 0)), "word_count": len(query_text.split())}
+    return {
+        "id": identifier,
+        "text": query_text,
+        "language": language,
+        "searches": int(float(row.get("SEARCHES") or 0)),
+        "word_count": len(query_text.split()),
+    }
 
 
 def safe_image(value, image_dir, row_number):
@@ -76,7 +82,9 @@ def safe_image(value, image_dir, row_number):
     if value.startswith("{"):
         try:
             obj = json.loads(value)
-            value = str(next((obj[k] for k in ("url", "URL", "src", "data", "base64") if obj.get(k)), ""))
+            value = str(
+                next((obj[k] for k in ("url", "URL", "src", "data", "base64") if obj.get(k)), "")
+            )
         except (ValueError, TypeError):
             return ""
     parsed = urlsplit(value)
@@ -124,7 +132,9 @@ def prepare(catalog, queries, output):
         if output.is_dir() and not output.is_symlink() and not any(output.iterdir()):
             output.rmdir()  # Accept the empty directory created by the team scaffold.
         else:
-            raise FileExistsError(f"{output} already exists; choose a new output folder to preserve it")
+            raise FileExistsError(
+                f"{output} already exists; choose a new output folder to preserve it"
+            )
     output.parent.mkdir(parents=True, exist_ok=True)
     staging = output.with_name(output.name + f".building-{os.getpid()}")
     staging.mkdir()
@@ -142,52 +152,71 @@ def prepare(catalog, queries, output):
             missing = required.difference(reader.fieldnames or [])
             if missing:
                 raise ValueError(f"Catalog is missing columns: {', '.join(sorted(missing))}")
-            handles = {mode: (staging / f"products_{mode}.f32").open("wb") for mode in VECTOR_COLUMNS}
+            handles = {
+                mode: (staging / f"products_{mode}.f32").open("wb") for mode in VECTOR_COLUMNS
+            }
             for row_number, row in enumerate(reader):
                 if not text(row, "FIRST_GLOBAL_PARENT") or not text(row, "ID_COLOR"):
                     raise ValueError(f"Missing product-color identifier at row {row_number + 2}")
                 key = text(row, "FIRST_GLOBAL_PARENT") + ":" + text(row, "ID_COLOR")
                 if key in identifiers:
-                    raise ValueError(f"Duplicate product-color identifier at row {row_number + 2}: {key}")
+                    raise ValueError(
+                        f"Duplicate product-color identifier at row {row_number + 2}: {key}"
+                    )
                 identifiers.add(key)
                 model = text(row, "MODEL")
                 if model:
                     models.add(model)
                 if len(models) > 1:
-                    raise ValueError("Catalog mixes embedding models; separate them before retrieval")
+                    raise ValueError(
+                        "Catalog mixes embedding models; separate them before retrieval"
+                    )
                 for mode, column in VECTOR_COLUMNS.items():
                     try:
                         vector = parse_vector(row[column], dimension)
                     except Exception as error:
-                        raise ValueError(f"Catalog row {row_number + 2}, {column}: {error}") from error
+                        raise ValueError(
+                            f"Catalog row {row_number + 2}, {column}: {error}"
+                        ) from error
                     if dimension is None:
                         dimension = vector.size
                     handles[mode].write(vector.tobytes())
                 image_url = safe_image(row.get("IMAGE"), images, row_number)
                 image_count += bool(image_url)
-                products.append({
-                    "id": key,
-                    "title": text(row, "WEBSITE_NAME") or text(row, "DESC_COMMERCIAL") or text(row, "DESC_PRODUCT_ENG") or key,
-                    "description": text(row, "WEBSITE_DESCRIPTION") or text(row, "TEXT"),
-                    "brand": text(row, "DESC_BRAND"),
-                    "section": text(row, "DESC_SECTION_ENG"),
-                    "family": text(row, "DESC_FAMILY_ENG"),
-                    "color": text(row, "DESC_COLOR_ENG"),
-                    "price": text(row, "BASE_PRICE"),
-                    "composition": text(row, "COMPOSITION"),
-                    "image_url": image_url,
-                    "campaign": text(row, "DESC_CAMPAIGN"),
-                    "product_type": text(row, "DESC_PRODUCT_ENG"),
-                    "image_asset_id": text(row, "IMAGE_ASSET_ID"),
-                })
+                products.append(
+                    {
+                        "id": key,
+                        "title": text(row, "WEBSITE_NAME")
+                        or text(row, "DESC_COMMERCIAL")
+                        or text(row, "DESC_PRODUCT_ENG")
+                        or key,
+                        "description": text(row, "WEBSITE_DESCRIPTION") or text(row, "TEXT"),
+                        "brand": text(row, "DESC_BRAND"),
+                        "section": text(row, "DESC_SECTION_ENG"),
+                        "family": text(row, "DESC_FAMILY_ENG"),
+                        "color": text(row, "DESC_COLOR_ENG"),
+                        "price": text(row, "BASE_PRICE"),
+                        "composition": text(row, "COMPOSITION"),
+                        "image_url": image_url,
+                        "campaign": text(row, "DESC_CAMPAIGN"),
+                        "product_type": text(row, "DESC_PRODUCT_ENG"),
+                        "image_asset_id": text(row, "IMAGE_ASSET_ID"),
+                    }
+                )
                 if (row_number + 1) % 1000 == 0:
-                    print(f"Catalog: {row_number + 1:,} products ({time.time() - started:.1f}s)", flush=True)
+                    print(
+                        f"Catalog: {row_number + 1:,} products ({time.time() - started:.1f}s)",
+                        flush=True,
+                    )
         for handle in handles.values():
             handle.close()
         if not products:
             raise ValueError("The catalog has no products")
         query_rows, query_ids = [], set()
-        with queries.open(encoding="utf-8-sig", newline="") as source, (staging / "queries.f32").open("wb") as vectors:
+        with (
+            queries.open(encoding="utf-8-sig", newline="") as source,
+            (staging / "queries.f32").open("wb") as vectors,
+        ):
             reader = csv.DictReader(source)
             missing = {"SEARCH_QUERY", "LANGUAGE", "EMBEDDING"}.difference(reader.fieldnames or [])
             if missing:
@@ -207,13 +236,19 @@ def prepare(catalog, queries, output):
             raise ValueError("The query CSV has no queries")
         for filename, data in (("products.json", products), ("queries.json", query_rows)):
             (staging / filename).write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-        manifest = {"schema_version": SCHEMA_VERSION, "product_count": len(products),
-                    "query_count": len(query_rows), "dimensions": int(dimension),
-                    "model": next(iter(models), "Not specified in catalog"),
-                    "modes": list(VECTOR_COLUMNS), "normalized": True,
-                    "image_count": image_count, "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    "sources": {"catalog": file_info(catalog), "queries": file_info(queries)},
-                    "query_encoding": "Supplied query vectors; exact encoder instructions have not been independently verified."}
+        manifest = {
+            "schema_version": SCHEMA_VERSION,
+            "product_count": len(products),
+            "query_count": len(query_rows),
+            "dimensions": int(dimension),
+            "model": next(iter(models), "Not specified in catalog"),
+            "modes": list(VECTOR_COLUMNS),
+            "normalized": True,
+            "image_count": image_count,
+            "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "sources": {"catalog": file_info(catalog), "queries": file_info(queries)},
+            "query_encoding": "Supplied query vectors; exact encoder instructions have not been independently verified.",
+        }
         (staging / "manifest.json").write_text(json.dumps(manifest, indent=2), encoding="utf-8")
         staging.rename(output)
         print(json.dumps(manifest, indent=2), flush=True)

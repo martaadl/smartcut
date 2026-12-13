@@ -1,3 +1,5 @@
-"""SmartCut qualitative retrieval viewer."""
+"""Adaptive ranked-list truncation for fashion search."""
 
-__version__ = "0.1.0"
+from .retrieval import MARGIN, Ranking, cutoff, rank
+
+__all__ = ["MARGIN", "Ranking", "cutoff", "rank"]

@@ -1,0 +1,29 @@
+name: Tests
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - name: Install package and evaluation tools
+        run: python -m pip install '.[evaluation,baselines]'
+      - name: Check the installed package and viewer assets
+        working-directory: ${{ runner.temp }}
+        run: |
+          python -m smartcut demo
+          python -c 'from smartcut.server import APP_ROOT; assert (APP_ROOT / "templates" / "index.html").is_file()'
+      - name: Test with synthetic data
+        run: |
+          python -m unittest discover -s tests -v
+          node --check smartcut/web/static/app.js

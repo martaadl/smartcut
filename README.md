@@ -1,115 +1,94 @@
-# SmartCut retrieval explorer
+# SmartCut
 
-Qualitative exploration of the supplied Inditex product catalog and multilingual query embeddings. Intended location: `/work/courses/dslab/team-05/smartcut`.
+**Adaptive search result filtering for multilingual fashion search**
 
-The viewer searches the complete prepared catalog with normalized cosine similarity. It supports the image-plus-text and image-only product embeddings, searchable dataset queries, language selection, catalog filters, score curves, and product details. The cutoff slider is a visual inspection aid. It does not implement a learned truncation method.
+ETH Zürich · Data Science Lab · Team 5 · Autumn 2026 · In collaboration with Inditex
 
-## Data layout
+A search for *trousers* can have hundreds of good matches. A search for *black pleated trousers* may have only a few. SmartCut ranks the products and chooses how many to return for each query. It uses cached embeddings and runs on a CPU.
+
+[How it works](docs/methods.md) · [Benchmark tables](docs/results.md) · [Reproduce the experiments](docs/reproduction.md)
+
+## Try it locally
+
+Use Python 3.12. The quick demo needs only NumPy and works without the course data, a GPU or API credentials.
+
+```bash
+git clone https://github.com/martaadl/smartcut.git
+cd smartcut
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e .
+python -m smartcut demo
+```
+
+Both synthetic queries have five candidates. The same cutoff rule produces two different list lengths.
 
 ```text
-/work/courses/dslab/team-05/
-  smartcut/                     # this repository
-  data/
-    raw/
-      Dataset_1_catalog.csv
-      Dataset_2_search_queries.csv
-    processed/                  # created by the importer
-      manifest.json
-      products.json
-      queries.json
-      products_mixed.f32
-      products_image.f32
-      queries.f32
-      images/
-  results/
+trousers | 5 candidates | K=3 | returned rows [0, 1, 3]
+black pleated trousers | 5 candidates | K=1 | returned rows [0]
 ```
 
-Do not commit the supplied datasets, prepared vectors, image assets, credentials, or session access links to Git. Raw CSVs remain unchanged. Import writes into a temporary staging directory and only publishes a complete output directory. Existing processed data is never overwritten; choose another output directory for a new release.
-
-## One-time preparation
-
-From a cluster login shell:
+To run the complete pipeline on a small synthetic catalogue, install the evaluation tools. This also lets you try the local viewer and run all the tests.
 
 ```bash
-cd /work/courses/dslab/team-05/smartcut
-bash scripts/bootstrap.sh
-bash scripts/prepare_data.sh
+python -m pip install -e '.[evaluation,baselines]'
+python -m unittest discover -s tests -v
+python -m evaluation.example --out results/example
+python -m smartcut.server --data results/example/processed
 ```
 
-The preparation command uses a bounded CPU allocation with account `dslab_cpu`. It streams the multi-GB catalog instead of loading the CSV in memory. It validates dimensions, finite nonzero vectors, unique product-color identifiers and query IDs, normalizes vectors, and stores them as float32 memory maps. Supplied embedded images are materialized; supplied image URLs are retained. Images that cannot be interpreted are explicitly shown as unavailable.
+Open the local link printed by the server. Choose a query and run the search. The viewer lets you look below the cutoff. Changing the preview length leaves SmartCut's selection unchanged. The example uses invented grades and vectors and has no product photos.
 
-Preparation expects the documented column spellings, including `MIXED_EMBEDING` and `IMAGE_EMBEDING`. It rejects mixed catalog models. The raw CSV SHA is not asserted; source filenames, byte sizes, and modification timestamps are recorded in the manifest.
+## How does SmartCut choose the results?
 
-## Start a viewing session
+1. **Score each product twice.** Compare the full query with its photo embedding and with a joint embedding of its photo and catalogue text.
+2. **Decide the order.** Rank each set of cosine scores from highest to lowest. Use a 60/40 blend of the two one-based ranks. The score is `0.60 / (30 + photo_rank) + 0.40 / (30 + joint_rank)`. Higher scores come first.
+3. **Choose the length.** Count how many photo scores fall within 0.07730 of the best photo score. Call that count *K*. Return the first *K* products in the combined ranking.
 
-From a macOS or Linux laptop, the following single command prepares your personal
-environment, starts one CPU for at most 15 minutes, forwards its loopback port,
-and opens the browser. Replace `ETH_USERNAME` in both places:
+```python
+from smartcut import rank
 
-```bash
-ssh ETH_USERNAME@student-cluster.inf.ethz.ch 'cat /work/courses/dslab/team-05/smartcut/scripts/open_from_laptop.sh' | bash -s -- ETH_USERNAME
+photo = [0.51, 0.49, 0.46, 0.42, 0.21]
+joint = [0.44, 0.39, 0.22, 0.55, 0.20]
+result = rank(photo, joint)
+print(result.k, result.selected.tolist())  # 3 [0, 1, 3]
 ```
 
-Keep that terminal open. Ctrl+C cancels only the job created by the launcher.
-Only SSH access to the cluster login node is required; ETH VPN may be necessary
-from outside the ETH network. A loopback relay uses Slurm steps inside the same
-allocation to reach the viewer, so no compute-node password or SSH key is needed.
-The launcher uses the existing
-shared index. Optional arguments after the username are minutes and the local
-port (defaults `15 8765`). The viewer and local port bind only to loopback; no JupyterHub
-sharing or public server is enabled.
+In this example, rows 0, 1 and 2 fall within the photo margin. Row 3 has the strongest joint score, so it takes the third spot in the final list. The [retrieval code](smartcut/retrieval.py) implements both decisions.
 
-```bash
-cd /work/courses/dslab/team-05/smartcut
-bash scripts/start_viewer.sh 15
-```
+## What did the cutoff change?
 
-For short inspections, prefer this explicit 15-minute start from a cluster login shell. The default is also 15 minutes when no argument is supplied. It starts one CPU with 4 GiB of memory, and prints the compute hostname, job ID, and a private access link. Ctrl+C stops the viewer and releases the allocation created by this command.
+We tested every fixed length from 1 to 3,000 on the same ranking. The closest fixed alternative in total volume returned 36 more products across 100 queries and found **9,020 fewer matches**.
 
-Allocated wall time consumes the course budget even while the viewer is idle. If this command is run inside an existing Slurm allocation, it reuses that allocation without shortening its original time limit. Stopping the viewer then does not release the enclosing allocation. The viewer starts only when you explicitly run a launch command; nothing starts automatically on login.
+| Cutoff on the SmartCut ranking | Returned | Matches | Precision | Recall | F1 | Queries above both 50% targets |
+|:---|---:|---:|---:|---:|---:|---:|
+| Fixed at 186, the median SmartCut length | 18,310 | 9,077 | 54.81% | 23.65% | 33.04% | 13 |
+| Fixed at 421, closest total volume | 40,870 | 15,740 | 42.20% | 41.00% | 41.59% | 16 |
+| Fixed at 649, best fixed F1 in hindsight | 62,137 | 20,477 | 35.81% | 53.34% | 42.85% | 15 |
+| **SmartCut** | **40,834** | **24,760** | **67.85%** | **64.50%** | **66.13%** | **34** |
 
-The HTTP service binds only to the compute node's loopback interface. If you are connected to that compute session through VS Code Remote, forward port `8765` in VS Code's Ports panel and open the printed access link through the forwarded port. For the existing `cluster-tunnel` workflow, a local tunnel can use:
+<img src="docs/fixed-depths.png" alt="The orange curve shows pooled precision versus recall for all fixed cutoffs. Only the purple SmartCut point is above 50 percent on both axes." width="640">
 
-```bash
-ssh -N -L 8765:127.0.0.1:8765 cluster-tunnel
-```
+The benchmark contains 244,272 query–product pairs from 100 prefiltered candidate pools. Gemini graded the photos offline. The scores measure agreement with those judgements within the pools. We fitted the margin on 50 separate queries and inspected the 100-query results when comparing settings. Performance on new queries and recall across the entire catalogue remain open questions.
 
-That alias must connect to the same compute node and allocation as the viewer. Starting a separate `srun` allocation does not automatically retarget an existing cluster tunnel. For authenticated browser access without a laptop SSH tunnel, use the JupyterHub route below.
+**Runtime.** With all 43,248 product variants in memory, a cached query took 88.95 ms at the median and 89.67 ms at the 95th percentile on one Intel Xeon E5-2699 v4 CPU core. This measures both similarity searches, ranking and cutoff. Query encoding, loading data and network time are outside the measurement.
 
-The first-use link installs an HttpOnly session cookie and redirects to remove the token from the URL. Do not post that access link publicly. The server does not log access tokens, accepts no uploads, and modifies no catalog data. No analytics or external JavaScript/CDN assets are used. Product images can load from the original supplied image hosts.
+## Repository guide
 
-## Browser access through the course JupyterHub
+| Path | Contents |
+|:---|:---|
+| [smartcut/](smartcut/) | Ranking, cutoff, CSV import, command-line search and local viewer |
+| [baselines/](baselines/) | Clustering, catalogue classifiers and attribute filters |
+| [evaluation/](evaluation/) | Margin fitting, prediction export, team evaluator, ablations and timing |
+| [tests/](tests/) | Synthetic tests for retrieval, evaluation, baselines and the viewer API |
+| [docs/](docs/) | Method details, aggregate results and reproduction instructions |
 
-Install the optional browser environment once with `bash scripts/bootstrap_browser.sh`. At `https://student-jupyter.inf.ethz.ch/`, select `dslab_cpu`, enable the custom environment path, and enter `/scratch/users/YOUR_ETH_USERNAME/dslab/smartcut-venv/bin`. The path must point to the executable directory and contain `batchspawner-singleuser`. Start the server, open a Terminal from the JupyterLab launcher, and run:
+The original catalogue, images, query logs, embeddings, reference judgements and private replay bundle are excluded from Git. The [reproduction guide](docs/reproduction.md) describes the input formats and the commands for people with authorised access.
 
-```bash
-cd /work/courses/dslab/team-05/smartcut
-bash scripts/start_in_jupyter.sh
-```
+## Team
 
-Open the printed Jupyter browser path on the same host. This uses the Hub login and its authenticated proxy, keeping the app bound to loopback. This script uses the existing notebook allocation and does not start another Slurm job.
+Marta Adarve De León, Rachita Agrawal, Neil De La Fuente and Klaudia Honkisz
 
-The course portal currently assigns CPU notebooks a fixed 240-minute time limit, and lowering a running job's limit was denied. That allocation consumes course budget while idle. Closing the browser, closing its tab, or stopping Python with Ctrl+C does **not** end the Hub allocation. When finished, open the JupyterHub control panel and select **Stop My Server** to release it. Prefer the standalone 15-minute session above when you can use a forwarded port for a short inspection.
+Inditex collaborators Laura Rodriguez Barreiro and Ignacio Arévalo Evans · Academic supervisor Valentina Boeva
 
-While the catalog is pending, the viewer can list the supplied query texts, but product retrieval is disabled and the missing-data status is explicit. Restart the viewer after the catalog import completes.
-
-## Existing queries and new prompts
-
-The initial viewer selects from the real queries in the supplied CSV and uses their provided vectors. Typing in the query box searches that query dataset; it does not generate a new embedding or silently substitute another query.
-
-Arbitrary new prompts require the exact matching model/version, text instructions/preprocessing, and authorized API credentials or a compatible local encoder. Both `gemini-embedding-001` and `gemini-embedding-2` can produce 3,072-dimensional outputs while using incompatible spaces. Dimensions alone must not select the encoder. Confirm the catalog's actual `MODEL` and Inditex's query-encoding recipe first. No API request is made by this version.
-
-Scores are cosine similarities, not calibrated relevance probabilities. Similarity can retrieve semantically close products that miss an explicit color, material, garment type, or other constraint. Retrieval latency shown in the UI excludes image-network loading and browser rendering.
-
-## Development and validation
-
-Python 3.9+ and NumPy are sufficient; the web server uses the standard library.
-
-```bash
-PYTHONPYCACHEPREFIX=/tmp/smartcut-pycache python3 -m unittest discover -s tests -v
-node --check static/app.js
-```
-
-The tests generate synthetic fixtures in temporary directories; no demonstration products or synthetic embeddings are included in the user-facing data path.
-
-The prior project at https://github.com/Neilus03/hackupc-2024/ informed the product-grid workflow. This implementation uses the current catalog schema and replaces the historical 512-dimensional, cluster-restricted retrieval assumptions.
+The project code is available under the [MIT License](LICENSE). The licence does not grant rights to Inditex data or product imagery.
