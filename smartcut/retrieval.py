@@ -78,10 +78,18 @@ def rank(
     Supply cosine similarities in catalogue order. For equal photo scores use
     input order. For equal joint scores use photo rank as the secondary key.
     """
+    return rank_with_components(photo, joint, margin=margin, weight=weight)[0]
+
+
+def rank_with_components(
+    photo: ArrayLike, joint: ArrayLike, *, margin: float = MARGIN, weight: float = PHOTO_WEIGHT
+) -> tuple[Ranking, NDArray[np.intp], NDArray[np.intp]]:
+    """Keep both input ranks for the interactive product details."""
     image, mixed = _scores(photo), _scores(joint)
     if image.shape != mixed.shape:
         raise ValueError("Each candidate needs both photo and joint scores")
     image_order = np.argsort(-image, kind="stable")
     mixed_order = image_order[np.argsort(-mixed[image_order], kind="stable")]
-    order, scores = fuse(positions(image_order), positions(mixed_order), weight)
-    return Ranking(order, scores, cutoff(image, margin))
+    photo_rank, joint_rank = positions(image_order), positions(mixed_order)
+    order, scores = fuse(photo_rank, joint_rank, weight)
+    return Ranking(order, scores, cutoff(image, margin)), photo_rank, joint_rank

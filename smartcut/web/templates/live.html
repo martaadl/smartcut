@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>SmartCut · Fashion search</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <link rel="stylesheet" href="/live.css">
+  <script defer src="/live.js"></script>
+</head>
+<body>
+  <header class="mast">
+    <div class="wrap top">
+      <button type="button" id="home" aria-label="SmartCut home">
+        <svg width="33" height="35" viewBox="0 0 34 36" aria-hidden="true">
+          <path fill="currentColor" d="M8 2H33L25 10H8L2 16V8ZM9 14H32L24 22H1ZM9 26H26L32 20V28L26 34H1Z"/>
+        </svg>SmartCut
+      </button>
+      <div class="actions">
+        <button id="saved">Saved queries</button>
+        <button id="about"><span aria-hidden="true">i</span>How it works</button>
+      </div>
+    </div>
+  </header>
+  <main class="wrap">
+    <section id="intro">
+      <p class="eyebrow">Inditex catalogue <span> / </span> <span id="size"></span></p>
+      <h1>What are you <em>looking for?</em></h1>
+    </section>
+    <form id="search" role="search" autocomplete="off">
+      <div class="field">
+        <svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true">
+          <circle cx="10" cy="10" r="7.4"/><path d="m15.4 15.4 6.2 6.2"/>
+        </svg>
+        <input id="query" aria-label="Search products" type="search" maxlength="256" required
+          placeholder="Try “black linen trousers with a high waist”" autofocus>
+        <button id="submit" type="submit" disabled>Search</button>
+      </div>
+      <p id="notice"></p>
+    </form>
+    <p id="error" role="alert" hidden></p>
+    <div id="busy" role="status" hidden><span></span>Searching the catalogue…</div>
+    <section id="starters" hidden>
+      <div class="section-line"><h2>Try a search</h2><span>Examples from the saved queries</span></div>
+      <div class="grid" id="examples"></div>
+    </section>
+    <section id="results" hidden>
+      <div class="summary">
+        <div>
+          <h2 id="heading" aria-live="polite"></h2>
+          <p id="stats"></p>
+        </div>
+        <div class="switch" role="group" aria-label="Results view">
+          <button id="selected" aria-pressed="true">Results</button>
+          <button id="edge" aria-pressed="false">At the cutoff</button>
+        </div>
+      </div>
+      <section id="list">
+        <div class="grid" id="products"></div>
+        <div id="pager">
+          <p id="progress"></p>
+          <button id="more" class="outline">Show more</button>
+        </div>
+      </section>
+      <section id="boundary" hidden>
+        <p id="reason"></p>
+        <div class="compare">
+          <div><h3 id="insideTitle"></h3><div class="grid" id="inside"></div></div>
+          <div class="cut"><span id="cutLabel"></span></div>
+          <div><h3 id="outsideTitle"></h3><div class="grid" id="outside"></div></div>
+        </div>
+      </section>
+    </section>
+  </main>
+  <footer class="wrap"><span>ETH Zürich · Data Science Lab</span><span>Team 5</span></footer>
+
+  <dialog id="info" aria-labelledby="guide">
+    <button class="close" aria-label="Close">×</button>
+    <p class="eyebrow">SmartCut</p>
+    <h2 id="guide">How it works</h2>
+    <h3>1. Compare your query with each product</h3>
+    <p>One comparison uses the photo. The other uses the photo and catalogue text together. Each gives us a ranking of the whole catalogue.</p>
+    <h3>2. Decide the order</h3>
+    <p>We combine the two ranks for each product. A high position in the photo ranking carries slightly more weight. Higher scores come first.</p>
+    <p id="formula"></p>
+    <h3>3. Decide where to stop</h3>
+    <p id="method"></p>
+    <p>Open <strong>At the cutoff</strong> to compare both sides. Click any product to see its two ranks.</p>
+  </dialog>
+  <dialog id="library" aria-labelledby="savedTitle">
+    <button class="close" aria-label="Close">×</button>
+    <h2 id="savedTitle">Saved queries</h2>
+    <p id="libraryText"></p>
+    <input id="filter" type="search" aria-label="Filter saved queries" placeholder="Filter by word or phrase" autocomplete="off" autofocus>
+    <div id="options"></div>
+  </dialog>
+  <dialog id="details" aria-labelledby="name">
+    <button class="close" aria-label="Close">×</button>
+    <div class="detail">
+      <div id="portrait"></div>
+      <div class="spec">
+        <p class="eyebrow" id="decision"></p>
+        <h2 id="name"></h2>
+        <p id="description"></p>
+        <dl>
+          <div><dt>SmartCut rank</dt><dd id="finalRank"></dd></div>
+          <div><dt>Photo rank</dt><dd id="imageRank"></dd></div>
+          <div><dt>Photo + text rank</dt><dd id="jointRank"></dd></div>
+          <div><dt>Photo similarity</dt><dd id="similarity"></dd></div>
+        </dl>
+        <p id="explain"></p>
+      </div>
+    </div>
+  </dialog>
+</body>
+</html>

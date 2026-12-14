@@ -4,35 +4,60 @@
 
 ETH Zürich · Data Science Lab · Team 5 · Autumn 2026 · In collaboration with Inditex
 
-A search for *trousers* can have hundreds of good matches. A search for *black pleated trousers* may have only a few. SmartCut ranks the products and chooses how many to return for each query. It uses cached embeddings and runs on a CPU.
+A search for *trousers* can have hundreds of good matches. A search for *black pleated trousers* may have only a few. SmartCut ranks the products and chooses how many to return for each query. The product embeddings are precomputed, so ranking and cutoff selection run on a CPU.
 
 [How it works](docs/methods.md) · [Benchmark tables](docs/results.md) · [Detailed evaluation guide](docs/reproduction.md)
 
-## Quick start
+## Search with your own query
 
-Start with [setup](#set-up-once), then choose one of the three options below. Each runs on a CPU without a Gemini API key.
+Type a new query, browse the ranked photos and see where SmartCut stopped. For the report tables, go straight to [benchmark evaluation](#reproduce-the-report-results).
 
-| Goal | Files you need | After setup |
-|:---|:---|:---|
-| Search the full Inditex catalogue and inspect the cutoff | `Dataset_1_catalog.csv` and `Dataset_2_search_queries.csv` | [Run SmartCut](#run-smartcut-on-the-inditex-dataset) |
-| Reproduce the report's benchmark tables | `SmartCut-private-replay.zip` only | [Reproduce the results](#reproduce-the-report-results) |
-| Try SmartCut without private files | None | [Run the demo](#try-the-synthetic-demo) |
+**1. Get the two Inditex files.** Put `Dataset_1_catalog.csv` and `Dataset_2_search_queries.csv` in the same folder. The example below uses Downloads. You need Git and Python 3.10 or newer on macOS or Linux.
 
-The CSVs and ZIP are private. If you are reviewing the project and need the evaluation bundle, request it from the team privately. Keep the inputs and individual predictions out of GitHub.
-
-### Set up once
-
-Use Python 3.12 and Git. Run these commands in a terminal on macOS or Linux.
+**2. Start the app.** Open a terminal and run the following commands. If you already have the latest version, open the repository folder and run only the last line.
 
 ```bash
 git clone https://github.com/martaadl/smartcut.git
 cd smartcut
+python3 run_demo.py --csv-dir "$HOME/Downloads"
+```
+
+Change `"$HOME/Downloads"` if your files are elsewhere. The first run prepares the catalogue in `data/processed` and can take a few minutes. The launcher installs NumPy in a local environment if needed. Future runs reuse the prepared data.
+
+**3. Choose how to search.** The launcher reads `GEMINI_API_KEY` if set. Otherwise, it asks for a key in the terminal.
+
+- **New queries** — Enter your own Gemini API key at the hidden prompt. Try *burgundy cropped suede jacket* or *falda plisada azul marino* in the search box.
+- **Saved queries** — Press Enter without a key and choose one of the 1,400 supplied queries. Add `--saved-only` to the launch command to use this mode even when a key is set.
+
+**4. Inspect the results.** The browser opens automatically. The heading shows how many of the 43,248 products SmartCut selected. Click **Show more** to see the rest, **At the cutoff** to compare the last few products kept with the first few left out, or a product photo to see its ranks.
+
+Keep the terminal open. If the browser did not open, use the private local link printed there. Press Ctrl+C to stop. From the repository folder, run `python3 run_demo.py` to start again. For a catalogue prepared elsewhere, use `python3 run_demo.py --data /path/to/processed`.
+
+The app runs on your computer. New query text goes to Google's `gemini-embedding-2` API and may incur charges. The default limit is 50 new requests per run. The app reuses recent queries in memory. Product photos load from Inditex image servers. Ranking runs locally. Keep both CSVs and your API key private.
+
+## Other ways to run SmartCut
+
+These options require no API key. Start with [setup](#set-up-once) for the option you want.
+
+| Goal | Files you need | Instructions |
+|:---|:---|:---|
+| Reproduce the report's benchmark tables | `SmartCut-private-replay.zip` only | [Reproduce the results](#reproduce-the-report-results) |
+| Filter saved queries and export ranked IDs | Both Inditex CSVs or an already prepared catalogue | [Use the saved-query viewer and CLI](#run-smartcut-on-the-inditex-dataset) |
+| Try SmartCut without private files | None | [Run the synthetic demo](#try-the-synthetic-demo) |
+
+The evaluation ZIP contains the benchmark inputs. Full-catalogue search requires the Inditex data. Request private files from the team and keep them and any individual predictions out of GitHub.
+
+### Set up once
+
+If you have not cloned the repository yet, run `git clone https://github.com/martaadl/smartcut.git` and `cd smartcut`. From the repository folder, set up Python 3.12 for the command-line tools and evaluation.
+
+```bash
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
 ```
 
-Run the remaining commands from the `smartcut` repository root. In a new terminal, return to that folder and run `source .venv/bin/activate` again.
+In a new terminal, return to the repository folder and run `source .venv/bin/activate` again.
 
 ## Run SmartCut on the Inditex dataset
 
@@ -50,7 +75,7 @@ python -m smartcut.prepare \
 
 Allow a few minutes for the import. Check the final summary for **43,248 products** and **1,400 queries**.
 
-**2. Open the viewer.**
+**2. Open the saved-query viewer.**
 
 ```bash
 python -m smartcut.server --data data/processed
@@ -58,7 +83,7 @@ python -m smartcut.server --data data/processed
 
 Open the local link printed in the terminal and keep it private. Leave **SmartCut** selected and click a query on the left. The heading shows how many products SmartCut selected (*K*). **Products to preview** controls how many cards you see. Press Ctrl+C in the terminal to stop the viewer.
 
-The search box filters the 1,400 supplied queries. New free-text searches require a compatible query encoder.
+This viewer filters the 1,400 supplied queries. To type new text, use the [local search app](#search-with-your-own-query).
 
 **3. Save the complete result list (optional).** This runs the first supplied query and writes its ID, cutoff `k` and all selected `variant_ids` in rank order.
 
@@ -168,7 +193,8 @@ The benchmark contains 244,272 query–product pairs from 100 prefiltered candid
 
 | Path | Contents |
 |:---|:---|
-| [smartcut/](smartcut/) | Ranking, cutoff, CSV import, command-line search and local viewer |
+| [run_demo.py](run_demo.py) | Launch the web app for new and saved queries |
+| [smartcut/](smartcut/) | Ranking, cutoff, CSV import, command-line search and browser interfaces |
 | [baselines/](baselines/) | Clustering, catalogue classifiers and attribute filters |
 | [evaluation/](evaluation/) | Margin fitting, prediction export, team evaluator, ablations and timing |
 | [tests/](tests/) | Synthetic tests for retrieval, evaluation, baselines and the viewer API |

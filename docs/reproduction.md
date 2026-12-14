@@ -19,7 +19,7 @@ python -m unittest discover -s tests -v
 | Search the full catalogue | Prepared vectors and query ID | `python -m smartcut search --data data/processed --query-id "$QID"` |
 | Recompute benchmark scores | Prepared vectors and reference pools | `python -m evaluation.predict --data data/processed --reference "$REF" --out results/fresh` |
 
-Use a fresh output directory for each experiment. Keep private inputs and generated predictions outside version control. No command calls Gemini or downloads product embeddings.
+Use a fresh output directory for each experiment. Keep private inputs and generated predictions outside version control. The evaluation commands in this guide use existing embeddings and grades. They make no Gemini calls.
 
 ## 1. Run a complete synthetic example
 
@@ -30,7 +30,7 @@ python -m smartcut.server --data results/example/processed
 
 This example builds a 12-product catalogue with two queries. It returns four items for the broad query and one for the narrow query. Against its invented reference labels this gives four true positives, one false positive and one false negative. The pooled F1 in `results/example/metrics/team_cutoff.csv` should be 0.80. These values test the pipeline only.
 
-The server listens on the loopback interface. Open the URL printed in the terminal and keep the access token private. Press Ctrl+C to stop. The viewer works with the supplied query vectors. New text requires a matching encoder.
+The server listens on the loopback interface. Open the URL printed in the terminal and keep the access token private. Press Ctrl+C to stop. This viewer uses supplied query vectors. For free-text search with the Inditex catalogue, see the [local web app instructions](../README.md#search-with-your-own-query).
 
 ## 2. Reproduce the report from the archived inputs
 
