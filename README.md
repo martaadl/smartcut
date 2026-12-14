@@ -6,11 +6,23 @@ ETH Zürich · Data Science Lab · Team 5 · Autumn 2026 · In collaboration wit
 
 A search for *trousers* can have hundreds of good matches. A search for *black pleated trousers* may have only a few. SmartCut ranks the products and chooses how many to return for each query. It uses cached embeddings and runs on a CPU.
 
-[How it works](docs/methods.md) · [Benchmark tables](docs/results.md) · [Reproduce the experiments](docs/reproduction.md)
+[How it works](docs/methods.md) · [Benchmark tables](docs/results.md) · [Detailed evaluation guide](docs/reproduction.md)
 
-## Try it locally
+## Quick start
 
-Use Python 3.12. The quick demo needs only NumPy and works without the course data, a GPU or API credentials.
+Start with [setup](#set-up-once), then choose one of the three options below. Each runs on a CPU without a Gemini API key.
+
+| Goal | Files you need | After setup |
+|:---|:---|:---|
+| Search the full Inditex catalogue and inspect the cutoff | `Dataset_1_catalog.csv` and `Dataset_2_search_queries.csv` | [Run SmartCut](#run-smartcut-on-the-inditex-dataset) |
+| Reproduce the report's benchmark tables | `SmartCut-private-replay.zip` only | [Reproduce the results](#reproduce-the-report-results) |
+| Try SmartCut without private files | None | [Run the demo](#try-the-synthetic-demo) |
+
+The CSVs and ZIP are private. If you are reviewing the project and need the evaluation bundle, request it from the team privately. Keep the inputs and individual predictions out of GitHub.
+
+### Set up once
+
+Use Python 3.12 and Git. Run these commands in a terminal on macOS or Linux.
 
 ```bash
 git clone https://github.com/martaadl/smartcut.git
@@ -18,6 +30,85 @@ cd smartcut
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install -e .
+```
+
+Run the remaining commands from the `smartcut` repository root. In a new terminal, return to that folder and run `source .venv/bin/activate` again.
+
+## Run SmartCut on the Inditex dataset
+
+After [setup](#set-up-once), follow these steps with the two original CSVs. If you already have `data/processed/manifest.json`, go straight to step 2.
+
+**1. Prepare the catalogue once.** Both CSVs already contain embeddings. Set `DATA_DIR` to the folder that contains them. The example uses your Downloads folder.
+
+```bash
+DATA_DIR="$HOME/Downloads"
+python -m smartcut.prepare \
+  --catalog "$DATA_DIR/Dataset_1_catalog.csv" \
+  --queries "$DATA_DIR/Dataset_2_search_queries.csv" \
+  --output data/processed
+```
+
+Allow a few minutes for the import. Check the final summary for **43,248 products** and **1,400 queries**.
+
+**2. Open the viewer.**
+
+```bash
+python -m smartcut.server --data data/processed
+```
+
+Open the local link printed in the terminal and keep it private. Leave **SmartCut** selected and click a query on the left. The heading shows how many products SmartCut selected (*K*). **Products to preview** controls how many cards you see. Press Ctrl+C in the terminal to stop the viewer.
+
+The search box filters the 1,400 supplied queries. New free-text searches require a compatible query encoder.
+
+**3. Save the complete result list (optional).** This runs the first supplied query and writes its ID, cutoff `k` and all selected `variant_ids` in rank order.
+
+```bash
+QID=$(python -c 'import json; print(json.load(open("data/processed/queries.json"))[0]["id"])')
+mkdir -p results
+python -m smartcut search --data data/processed --query-id "$QID" > results/search.json
+```
+
+## Reproduce the report results
+
+After [setup](#set-up-once), you only need `SmartCut-private-replay.zip`. It contains the archived scores, calibration judgements, team rankings and Gemini grades. You can skip the catalogue import.
+
+**1. Install the evaluation tools and extract the bundle once.** Set `BUNDLE` to the path of your ZIP. Leave the inner archive, `private/gemini-reference-100-queries.zip`, intact.
+
+```bash
+BUNDLE="$HOME/Downloads/SmartCut-private-replay.zip"
+python -m pip install -e '.[evaluation]'
+python -m zipfile -e "$BUNDLE" private
+```
+
+**2. Run the evaluation and check the tables.**
+
+```bash
+OUT="results/report"
+python -m evaluation.reproduce --inputs private --out "$OUT" &&
+  diff -u docs/results.md "$OUT/results.md" &&
+  echo "Benchmark tables match."
+```
+
+Look for `Benchmark tables match.` at the end. This confirms that the generated tables match the [published results](docs/results.md). Warnings about skipped ranks are expected for baselines that filter out individual products.
+
+For the 100 benchmark queries, the SmartCut row should show **67.85% precision, 64.50% recall and 66.13% F1**.
+
+| Output | What to look for |
+|:---|:---|
+| `results/report/results.md` | Summary tables for the report |
+| `results/report/comparison/team_cutoff.csv` | Pooled metrics for SmartCut and the other methods |
+| `results/report/ablations/team_cutoff.csv` | Pooled metrics for the ablations |
+| `results/report/audit/fixed_limits.csv` | Comparison with every fixed cutoff |
+
+For another run, repeat step 2 with a fresh output folder, for example `OUT="results/report-2"`. The evaluator preserves earlier runs.
+
+The benchmark uses a different candidate pool for each query. A full-catalogue search can return a different *K*. See the [reproduction guide](docs/reproduction.md) to recompute scores from the original embeddings or inspect individual evaluation steps.
+
+## Try the synthetic demo
+
+After [setup](#set-up-once), run the built-in example.
+
+```bash
 python -m smartcut demo
 ```
 
